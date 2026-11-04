@@ -25,6 +25,7 @@ from gui_utils import (
 from gui_dialogs import BlendDialog, InhomogeneityDialog, GridDialog
 from gui_windows import IonogramAnimationWindow, BlendAnimationWindow
 from gui_iri import IRIWindow
+from gui_photochemical import PhotochemicalWindow
 
 
 class IonosphereApp:
@@ -118,6 +119,7 @@ class IonosphereApp:
 
         ttk.Button(control, text="Построить ионограмму", command=self._show_ionogram).pack(fill=tk.X, pady=5)
         ttk.Button(control, text="Открыть ионосферу IRI", command=self._open_iri).pack(fill=tk.X, pady=5)
+        ttk.Button(control, text="Фотохимическая модель", command=self._open_photochemical).pack(fill=tk.X, pady=5)
 
         # === Анимация смешивания ===
         blend_anim_frame = ttk.LabelFrame(control, text="Анимация смешивания (Центр/Края)", padding="5")
@@ -396,6 +398,9 @@ class IonosphereApp:
 
     def _open_iri(self):
         IRIWindow(self.root)
+
+    def _open_photochemical(self):
+        PhotochemicalWindow(self.root)
 
     def _show_ionogram(self):
         """Построить ионограмму с анимацией."""

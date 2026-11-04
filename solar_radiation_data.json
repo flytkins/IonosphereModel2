@@ -1,0 +1,280 @@
+{
+  "columns": [
+    "wavelength_range",
+    "sigma_j",
+    "sigma_ij",
+    "solar_flux"
+  ],
+  "rows": [
+    {
+      "id": 1,
+      "wavelength_range": "957,5-956",
+      "sigma_j": {
+        "O": 0,
+        "O2": 445,
+        "N2": 0.75
+      },
+      "sigma_ij": {
+        "O": 0,
+        "O2": 380,
+        "N2": 0
+      },
+      "solar_flux": {
+        "min": 0,
+        "max": 11
+      }
+    },
+    {
+      "id": 2,
+      "wavelength_range": "745,5-743,2",
+      "sigma_j": {
+        "O": 34.5,
+        "O2": 260,
+        "N2": 370
+      },
+      "sigma_ij": {
+        "O": 34.5,
+        "O2": 110,
+        "N2": 300
+      },
+      "solar_flux": {
+        "min": 4,
+        "max": 6
+      }
+    },
+    {
+      "id": 3,
+      "wavelength_range": "739-732",
+      "sigma_j": {
+        "O": 35,
+        "O2": 410,
+        "N2": 250
+      },
+      "sigma_ij": {
+        "O": 35,
+        "O2": 250,
+        "N2": 220
+      },
+      "solar_flux": {
+        "min": 2.8,
+        "max": 2.7
+      }
+    },
+    {
+      "id": 4,
+      "wavelength_range": "725-721",
+      "sigma_j": {
+        "O": 77,
+        "O2": 330,
+        "N2": 560
+      },
+      "sigma_ij": {
+        "O": 77,
+        "O2": 155,
+        "N2": 430
+      },
+      "solar_flux": {
+        "min": 6.7,
+        "max": 9.4
+      }
+    },
+    {
+      "id": 5,
+      "wavelength_range": "665-600",
+      "sigma_j": {
+        "O": 120,
+        "O2": 380,
+        "N2": 335
+      },
+      "sigma_ij": {
+        "O": 120,
+        "O2": 190,
+        "N2": 280
+      },
+      "solar_flux": {
+        "min": 350,
+        "max": 490
+      }
+    },
+    {
+      "id": 6,
+      "wavelength_range": "584,3",
+      "sigma_j": {
+        "O": 130,
+        "O2": 230,
+        "N2": 230
+      },
+      "sigma_ij": {
+        "O": 130,
+        "O2": 230,
+        "N2": 230
+      },
+      "solar_flux": {
+        "min": 156,
+        "max": 226
+      }
+    },
+    {
+      "id": 7,
+      "wavelength_range": "600-580",
+      "sigma_j": {
+        "O": 129,
+        "O2": 270,
+        "N2": 280
+      },
+      "sigma_ij": {
+        "O": 129,
+        "O2": 260,
+        "N2": 280
+      },
+      "solar_flux": {
+        "min": 40,
+        "max": 56
+      }
+    },
+    {
+      "id": 8,
+      "wavelength_range": "510-500",
+      "sigma_j": {
+        "O": 130,
+        "O2": 280,
+        "N2": 200
+      },
+      "sigma_ij": {
+        "O": 130,
+        "O2": 250,
+        "N2": 200
+      },
+      "solar_flux": {
+        "min": 104,
+        "max": 146
+      }
+    },
+    {
+      "id": 9,
+      "wavelength_range": "480-460",
+      "sigma_j": {
+        "O": 121,
+        "O2": 260,
+        "N2": 160
+      },
+      "sigma_ij": {
+        "O": 121,
+        "O2": 230,
+        "N2": 160
+      },
+      "solar_flux": {
+        "min": 70,
+        "max": 100
+      }
+    },
+    {
+      "id": 10,
+      "wavelength_range": "370-355",
+      "sigma_j": {
+        "O": 100,
+        "O2": 220,
+        "N2": 140
+      },
+      "sigma_ij": {
+        "O": 100,
+        "O2": 220,
+        "N2": 140
+      },
+      "solar_flux": {
+        "min": 93,
+        "max": 465
+      }
+    },
+    {
+      "id": 11,
+      "wavelength_range": "303,8",
+      "sigma_j": {
+        "O": 98,
+        "O2": 166,
+        "N2": 50
+      },
+      "sigma_ij": {
+        "O": 98,
+        "O2": 166,
+        "N2": 50
+      },
+      "solar_flux": {
+        "min": 380,
+        "max": 470
+      }
+    },
+    {
+      "id": 12,
+      "wavelength_range": "138-165",
+      "sigma_j": {
+        "O": 26,
+        "O2": 52,
+        "N2": 40
+      },
+      "sigma_ij": {
+        "O": 67,
+        "O2": 134,
+        "N2": 103
+      },
+      "solar_flux": {
+        "min": 24.5,
+        "max": 122
+      }
+    },
+    {
+      "id": 13,
+      "wavelength_range": "120-92",
+      "sigma_j": {
+        "O": 11.5,
+        "O2": 23,
+        "N2": 14
+      },
+      "sigma_ij": {
+        "O": 43.2,
+        "O2": 86.3,
+        "N2": 52.6
+      },
+      "solar_flux": {
+        "min": 28,
+        "max": 255
+      }
+    },
+    {
+      "id": 14,
+      "wavelength_range": "71-56",
+      "sigma_j": {
+        "O": 3.5,
+        "O2": 6.6,
+        "N2": 4.0
+      },
+      "sigma_ij": {
+        "O": 20.6,
+        "O2": 41.1,
+        "N2": 24.9
+      },
+      "solar_flux": {
+        "min": 15,
+        "max": 120
+      }
+    },
+    {
+      "id": 15,
+      "wavelength_range": "31-26",
+      "sigma_j": {
+        "O": 0.5,
+        "O2": 1,
+        "N2": 12
+      },
+      "sigma_ij": {
+        "O": 6.7,
+        "O2": 13.4,
+        "N2": 166
+      },
+      "solar_flux": {
+        "min": 0.3,
+        "max": 3.3
+      }
+    }
+  ]
+}
