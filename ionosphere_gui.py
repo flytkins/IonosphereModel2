@@ -2,6 +2,9 @@
 
 import tkinter as tk
 
+import matplotlib
+
+matplotlib.use("TkAgg")
 from gui_app import IonosphereApp
 
 

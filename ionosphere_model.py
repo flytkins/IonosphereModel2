@@ -1,9 +1,12 @@
 import numpy as np
+from chapman_model import get_Ne_X
 
 
 class IonosphereModel:
     def __init__(self):
         self.default_params = {
+            'profile_model': 'parabolic',
+            'solar_zenith_deg': 0.0,
             'center': 0,
             'side_balance': 1,
             'balance_method': 'tanh',
@@ -24,6 +27,10 @@ class IonosphereModel:
         Nm = self.params['Nm']
         hm = self.params['hm']
         H = self.params['H']
+        if self.params['profile_model'] == 'chapman':
+            return get_Ne_X(h, hm, Nm, H, np.deg2rad(self.params['solar_zenith_deg']))
+        if self.params['profile_model'] != 'parabolic':
+            raise ValueError(f"Неизвестная модель: {self.params['profile_model']}")
 
         N = Nm * ((2 * (h - hm) / (H)) - ((h - hm) / (H)) ** 2)
         N[N < 0] = 0

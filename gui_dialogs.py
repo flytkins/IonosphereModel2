@@ -26,7 +26,8 @@ from gui_utils import (
 class BlendDialog(tk.Toplevel):
     """Диалоговое окно для настройки смешивания двух моделей."""
 
-    def __init__(self, parent, current_settings: dict = None):
+    def __init__(self, parent, current_settings: dict = None,
+                 profile_model="parabolic", solar_zenith_deg=0.0):
         super().__init__(parent)
         self.title("Смешивание моделей ионосферы")
         self.geometry("500x650")
@@ -34,6 +35,8 @@ class BlendDialog(tk.Toplevel):
 
         self.result = None
         self.settings = current_settings or {}
+        self.profile_model = profile_model
+        self.solar_zenith_deg = solar_zenith_deg
 
         self._create_widgets()
         self._load_settings()
@@ -78,7 +81,7 @@ class BlendDialog(tk.Toplevel):
         self.a_entries = {}
         for i, (param, label, default) in enumerate([
             ('hm', 'Высота макс. (км):', 300),
-            ('H', 'Полутолщина (км):', 100),
+            ('H', 'Шкала атмосферы (км):' if self.profile_model == 'chapman' else 'Полутолщина (км):', 100),
             ('Nm', 'Макс. плотность (м⁻³):', 1e12),
         ]):
             ttk.Label(self.model_a_frame, text=label).grid(row=i, column=0, sticky=tk.W, padx=2, pady=2)
@@ -93,7 +96,7 @@ class BlendDialog(tk.Toplevel):
         self.b_entries = {}
         for i, (param, label, default) in enumerate([
             ('hm', 'Высота макс. (км):', 350),
-            ('H', 'Полутолщина (км):', 100),
+            ('H', 'Шкала атмосферы (км):' if self.profile_model == 'chapman' else 'Полутолщина (км):', 100),
             ('Nm', 'Макс. плотность (м⁻³):', 4e11),
         ]):
             ttk.Label(self.model_b_frame, text=label).grid(row=i, column=0, sticky=tk.W, padx=2, pady=2)
@@ -248,14 +251,18 @@ class BlendDialog(tk.Toplevel):
             H=settings['model_a']['H'],
             Nm=settings['model_a']['Nm'],
             shift_strength=0,
-            name="A"
+            name="A",
+            profile_model=self.profile_model,
+            solar_zenith_deg=self.solar_zenith_deg,
         )
         params_b = LayerParams(
             hm=settings['model_b']['hm'],
             H=settings['model_b']['H'],
             Nm=settings['model_b']['Nm'],
             shift_strength=0,
-            name="B"
+            name="B",
+            profile_model=self.profile_model,
+            solar_zenith_deg=self.solar_zenith_deg,
         )
 
         layer_a = IonosphereLayer(params_a, grid)

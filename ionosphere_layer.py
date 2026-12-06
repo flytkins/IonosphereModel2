@@ -9,6 +9,7 @@ import numpy as np
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Literal
 from config import GridConfig, LayerDefaults
+from chapman_model import get_Ne_X
 
 
 @dataclass
@@ -19,7 +20,7 @@ class LayerParams:
     Все параметры можно менять независимо для каждого слоя.
     """
     
-    # === Профиль по высоте (Чепмен) ===
+    # === Профиль по высоте ===
     hm: float = 300.0      # высота максимума, км
     H: float = 100.0       # полутолщина, км  
     Nm: float = 1e12       # максимальная плотность, м⁻³
@@ -37,6 +38,8 @@ class LayerParams:
     
     # === Имя слоя (для GUI) ===
     name: str = "F2"
+    profile_model: Literal["parabolic", "chapman"] = "parabolic"
+    solar_zenith_deg: float = 0.0
     
     @classmethod
     def from_defaults(cls, defaults: LayerDefaults, name: str = "F2") -> "LayerParams":
@@ -91,7 +94,7 @@ class IonosphereLayer:
     
     def vertical_profile(self, h: np.ndarray) -> np.ndarray:
         """
-        Профиль Чепмена: N(h) = Nm * [2*(h-hm)/H - ((h-hm)/H)^2]
+        Параболический профиль или профиль Чепмена с солнечным углом.
         
         Параметры:
         ----------
@@ -106,6 +109,10 @@ class IonosphereLayer:
         Nm = self.params.Nm
         hm = self.params.hm
         H = self.params.H
+        if self.params.profile_model == "chapman":
+            return get_Ne_X(h, hm, Nm, H, np.deg2rad(self.params.solar_zenith_deg))
+        if self.params.profile_model != "parabolic":
+            raise ValueError(f"Неизвестная модель: {self.params.profile_model}")
         
         z = (h - hm) / H
         N = Nm * (2 * z - z ** 2)
@@ -208,8 +215,10 @@ class IonosphereLayer:
             shift = -strength * self.shift_function(xi)
             Ne_2D[:, i] = Ne_h * (1 + shift)
         
-        # Убираем отрицательные значения
-        Ne_2D[Ne_2D < 0] = 0
+        # Для параболы сохраняем прежнее ограничение; ночная формула Чепмена
+        # возвращается буквально, включая возможные отрицательные значения.
+        if self.params.profile_model == "parabolic":
+            Ne_2D[Ne_2D < 0] = 0
         
         # Кэшируем
         self._cached_Ne = Ne_2D

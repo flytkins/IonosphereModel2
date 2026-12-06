@@ -52,24 +52,58 @@ class IonosphereApp:
         main.pack(fill=tk.BOTH, expand=True)
 
         # === Левая панель ===
-        control = ttk.Frame(main, width=280)
-        control.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 10))
-        control.pack_propagate(False)
+        sidebar = ttk.Frame(main, width=310)
+        sidebar.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 10))
+        sidebar.pack_propagate(False)
+        controls_canvas = tk.Canvas(sidebar, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(sidebar, orient=tk.VERTICAL, command=controls_canvas.yview)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        controls_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        controls_canvas.configure(yscrollcommand=scrollbar.set)
+        control = ttk.Frame(controls_canvas)
+        control_window = controls_canvas.create_window((0, 0), window=control, anchor=tk.NW)
+        control.bind("<Configure>", lambda event: controls_canvas.configure(
+            scrollregion=controls_canvas.bbox("all")))
+        controls_canvas.bind("<Configure>", lambda event: controls_canvas.itemconfigure(
+            control_window, width=event.width))
+
+        model_frame = ttk.LabelFrame(control, text="Модель профиля", padding="10")
+        model_frame.pack(fill=tk.X, pady=5)
+        self.model_var = tk.StringVar(value="Параболическая")
+        model_selector = ttk.Combobox(
+            model_frame, textvariable=self.model_var,
+            values=["По Чепмену", "Параболическая"], state="readonly"
+        )
+        model_selector.pack(fill=tk.X)
+        model_selector.bind("<<ComboboxSelected>>", self._on_model_change)
 
         # Базовая модель
         base_frame = ttk.LabelFrame(control, text="Базовая модель F2", padding="10")
         base_frame.pack(fill=tk.X, pady=5)
 
         self.base_entries = {}
+        self.base_labels = {}
         for i, (param, label, default) in enumerate([
             ('hm', 'Высота макс. (км):', 300),
             ('H', 'Полутолщина (км):', 100),
             ('Nm', 'Макс. плотность (м⁻³):', 1e12),
         ]):
-            ttk.Label(base_frame, text=label).grid(row=i, column=0, sticky=tk.W, pady=2)
+            widget = ttk.Label(base_frame, text=label)
+            widget.grid(row=i, column=0, sticky=tk.W, pady=2)
+            self.base_labels[param] = widget
             var = tk.StringVar(value=str(default))
             ttk.Entry(base_frame, textvariable=var, width=12).grid(row=i, column=1, pady=2)
             self.base_entries[param] = var
+
+        self.base_entries['solar_zenith_deg'] = tk.StringVar(value="0")
+        self.zenith_label = ttk.Label(base_frame, text="Зенитный угол\nсолнца (°):")
+        self.zenith_entry = ttk.Entry(
+            base_frame, textvariable=self.base_entries['solar_zenith_deg'], width=12
+        )
+        self.zenith_label.grid(row=3, column=0, sticky=tk.W, pady=2)
+        self.zenith_entry.grid(row=3, column=1, pady=2)
+        self.zenith_label.grid_remove()
+        self.zenith_entry.grid_remove()
 
         # Ray Tracing
         rt_frame = ttk.LabelFrame(control, text="Ray Tracing", padding="10")
@@ -161,8 +195,31 @@ class IonosphereApp:
             side=tk.BOTTOM, fill=tk.X
         )
 
+    def _on_model_change(self, event=None):
+        chapman = self.model_var.get() == "По Чепмену"
+        self.base_labels['H'].config(text=("Шкала однородной\nатмосферы (км):" if chapman else "Полутолщина (км):"))
+        self.base_labels['Nm'].config(text=("Макс. концентрация\n(м⁻³):" if chapman else "Макс. плотность (м⁻³):"))
+        for widget in (self.zenith_label, self.zenith_entry):
+            if chapman:
+                widget.grid()
+            else:
+                widget.grid_remove()
+        self.update_plot()
+
+    def _profile_settings(self):
+        chapman = self.model_var.get() == "По Чепмену"
+        return {
+            'profile_model': 'chapman' if chapman else 'parabolic',
+            'solar_zenith_deg': float(self.base_entries['solar_zenith_deg'].get()) if chapman else 0.0,
+        }
+
     def _open_blend_dialog(self):
-        dialog = BlendDialog(self.root, self.blend_settings)
+        try:
+            profile_settings = self._profile_settings()
+        except ValueError as e:
+            messagebox.showerror("Ошибка", str(e))
+            return
+        dialog = BlendDialog(self.root, self.blend_settings, **profile_settings)
         self.root.wait_window(dialog)
 
         if dialog.result is not None:
@@ -203,7 +260,8 @@ class IonosphereApp:
             H=float(self.base_entries['H'].get()),
             Nm=float(self.base_entries['Nm'].get()),
             shift_strength=0,
-            name="Base"
+            name="Base",
+            **self._profile_settings(),
         )
 
         if self.inhom_settings.get('enabled'):
@@ -229,7 +287,9 @@ class IonosphereApp:
                 shift_min=base_params.shift_min,
                 side_balance=base_params.side_balance,
                 balance_method=base_params.balance_method,
-                name="A"
+                name="A",
+                profile_model=base_params.profile_model,
+                solar_zenith_deg=base_params.solar_zenith_deg,
             )
             params_b = LayerParams(
                 hm=blend_cfg['model_b']['hm'],
@@ -242,7 +302,9 @@ class IonosphereApp:
                 shift_min=base_params.shift_min,
                 side_balance=base_params.side_balance,
                 balance_method=base_params.balance_method,
-                name="B"
+                name="B",
+                profile_model=base_params.profile_model,
+                solar_zenith_deg=base_params.solar_zenith_deg,
             )
 
             layer_a = IonosphereLayer(params_a, self.grid)
@@ -343,7 +405,7 @@ class IonosphereApp:
         self.status_var.set("Обновлено")
 
     def _make_title(self) -> str:
-        parts = ["Ионосфера F2"]
+        parts = ["Ионосфера F2", self.model_var.get()]
 
         if self.blend_settings.get('enabled'):
             mode = self.blend_settings.get('mode', 'left_right')
@@ -356,16 +418,18 @@ class IonosphereApp:
         return " | ".join(parts)
 
     def _reset(self):
+        self.model_var.set("Параболическая")
         self.base_entries['hm'].set("300")
         self.base_entries['H'].set("100")
         self.base_entries['Nm'].set("1e12")
+        self.base_entries['solar_zenith_deg'].set("0")
 
         self.blend_settings = {}
         self.inhom_settings = {}
         self.blend_status.set("⚪ Выключено")
         self.inhom_status.set("⚪ Выключено")
 
-        self.update_plot()
+        self._on_model_change()
 
     def _start_blend_animation(self):
         """Запустить анимацию движения параметров смешивания."""
