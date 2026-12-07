@@ -1,6 +1,21 @@
 """Вспомогательные функции для GUI ионосферы."""
 
+from functools import partial
+
 import numpy as np
+
+from hamiltonian_ray_tracing import trace_ray as trace_ray_hamiltonian
+
+
+LEGACY_TRACING = "Прежний"
+HAMILTONIAN_TRACING = "Гамильтонов (по времени)"
+TRACING_METHODS = (LEGACY_TRACING, HAMILTONIAN_TRACING)
+
+
+def select_ray_tracer(method, ray_model, x, z):
+    if method == HAMILTONIAN_TRACING:
+        return partial(trace_ray_hamiltonian, x_grid=x, z_grid=z)
+    return ray_model.trace_ray
 
 
 ARTICLE_TITLE_FONTSIZE = 16

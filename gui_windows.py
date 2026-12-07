@@ -14,9 +14,13 @@ from gui_utils import (
     ARTICLE_CONTOUR_FONTSIZE,
     ARTICLE_LABEL_FONTSIZE,
     ARTICLE_TITLE_FONTSIZE,
+    HAMILTONIAN_TRACING,
+    LEGACY_TRACING,
+    TRACING_METHODS,
     apply_article_axis_style,
     compute_levels,
     fixed_contour_levels,
+    select_ray_tracer,
 )
 
 
@@ -25,7 +29,7 @@ from gui_utils import (
 # ============================================================
 
 class IonogramHeightMixin:
-    """Общий выбор расчёта высоты для обоих окон ионограмм."""
+    """Общие настройки расчёта для обоих окон ионограмм."""
 
     def _create_height_selector(self, parent):
         frame = ttk.Frame(parent, padding=(5, 0, 5, 3))
@@ -41,9 +45,24 @@ class IonogramHeightMixin:
         ttk.Label(frame, text="Синий — ct/2; оранжевый — L/2").pack(
             side=tk.LEFT, padx=10
         )
+        ttk.Label(frame, text="Алгоритм трассировки:").pack(side=tk.LEFT, padx=(10, 5))
+        tracing_selector = ttk.Combobox(
+            frame, textvariable=self.tracing_method_var, values=TRACING_METHODS,
+            state="readonly", width=26,
+        )
+        tracing_selector.pack(side=tk.LEFT)
+        tracing_selector.bind("<<ComboboxSelected>>", self._on_height_method_change)
 
     def _on_height_method_change(self, _event=None):
         self._reset()
+
+    def _get_ray_tracer(self):
+        return select_ray_tracer(self.tracing_method_var.get(), self.ray_model, self.x, self.z)
+
+    def _cancel_animation_timer(self):
+        if self._animation_timer is not None:
+            self.after_cancel(self._animation_timer)
+            self._animation_timer = None
 
     def _record_ionogram_point(self, freq_mhz, distance, travel_time):
         # Оба значения относятся к одному вернувшемуся лучу.
@@ -56,10 +75,12 @@ class IonogramHeightMixin:
         if not self.ionogram_data:
             return
         points = np.asarray(self.ionogram_data)
+        hamiltonian = self.tracing_method_var.get() == HAMILTONIAN_TRACING
         if mode in ("По времени (ct/2)", "Сравнение"):
             ax.scatter(points[:, 0], points[:, 1], s=32, alpha=0.8,
                        facecolors='none', edgecolors='blue', linewidths=0.9,
-                       label='ct/2 — время в цикле')
+                       label='ct/2 — гамильтонова трассировка' if hamiltonian
+                       else 'ct/2 — время в цикле')
         if mode in ("По длине пути (L/2)", "Сравнение"):
             ax.scatter(points[:, 0], points[:, 2], s=24, alpha=0.8,
                        c='darkorange', marker='x', linewidths=0.9,
@@ -79,7 +100,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
     """Окно с анимацией построения ионограммы."""
 
     def __init__(self, parent, Ne_2D, z, x, frequencies, angles, ray_model, blend_settings,
-                 height_method="По времени (ct/2)"):
+                 height_method="По времени (ct/2)", *, tracing_method=LEGACY_TRACING):
         super().__init__(parent)
         self.title("Построение ионограммы")
         self.geometry("1400x750")
@@ -106,6 +127,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         self.current_freq_idx = 0
 
         self.is_running = False
+        self._animation_timer = None
         self.animation_speed = 100  # мс между кадрами
 
         # Сохранение кадров
@@ -114,6 +136,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         self.plot_height_var = tk.StringVar(value=f"{self.z.max():.0f}")
         self.max_frequency_var = tk.StringVar(value=f"{self.max_frequency_mhz:g}")
         self.height_method_var = tk.StringVar(value=height_method)
+        self.tracing_method_var = tk.StringVar(value=tracing_method)
 
         self._create_widgets()
         self._update_display()
@@ -265,6 +288,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
     def _toggle_animation(self):
         if self.is_running:
             self.is_running = False
+            self._cancel_animation_timer()
             self.play_btn.config(text="▶ Старт")
         else:
             if not self._apply_max_frequency():
@@ -274,6 +298,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
             self._animate()
 
     def _animate(self):
+        self._animation_timer = None
         if not self.is_running:
             return
 
@@ -285,7 +310,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
             return
 
         self._step()
-        self.after(self.animation_speed, self._animate)
+        self._animation_timer = self.after(self.animation_speed, self._animate)
 
     def _step_once(self):
         if not self._apply_max_frequency():
@@ -304,8 +329,9 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         prev_data = None
         prev_side = None
 
+        trace_ray = self._get_ray_tracer()
         for angle in self.angles:
-            data = self.ray_model.trace_ray(self.Ne_2D, freq, angle)
+            data = trace_ray(self.Ne_2D, freq, angle)
             xs, zs, total_dist, travel_time, is_stuck = data
             side = self._ray_side(xs, zs, is_stuck)
 
@@ -370,7 +396,8 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
 
         interval = angle_b - angle_a
         mid_angles = [angle_a + interval * k / 4 for k in (1, 2, 3)]
-        mid_data = [self.ray_model.trace_ray(self.Ne_2D, freq, a) for a in mid_angles]
+        trace_ray = self._get_ray_tracer()
+        mid_data = [trace_ray(self.Ne_2D, freq, a) for a in mid_angles]
 
         display_rays = []
         for xs, zs, dist, travel_time, stuck in mid_data:
@@ -486,6 +513,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
 
     def _reset(self):
         self.is_running = False
+        self._cancel_animation_timer()
         self.play_btn.config(text="▶ Старт")
         self.current_freq_idx = 0
         self.ionogram_data = []
@@ -521,7 +549,8 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
     NUM_STEPS = 10
 
     def __init__(self, parent, app, left_start, left_end, right_start, right_end,
-                 frequencies, angles, ray_model, height_method="По времени (ct/2)"):
+                 frequencies, angles, ray_model, height_method="По времени (ct/2)",
+                 *, tracing_method=LEGACY_TRACING):
         super().__init__(parent)
         self.title("Анимация смешивания")
         self.geometry("1400x800")
@@ -535,10 +564,12 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         self.angles = angles
         self.ray_model = ray_model
         self.height_method_var = tk.StringVar(value=height_method)
+        self.tracing_method_var = tk.StringVar(value=tracing_method)
 
         # Внешнее состояние (шаг смешивания)
         self.outer_step = 0
         self.is_running = False
+        self._animation_timer = None
         self.animation_speed = 50  # мс между кадрами ионограммы
 
         # Внутреннее состояние (анимация ионограммы)
@@ -696,6 +727,7 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
     def _toggle_animation(self):
         if self.is_running:
             self.is_running = False
+            self._cancel_animation_timer()
             self.play_btn.config(text="▶ Старт")
         else:
             self.is_running = True
@@ -703,6 +735,7 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
             self._animate()
 
     def _animate(self):
+        self._animation_timer = None
         if not self.is_running:
             return
 
@@ -718,7 +751,7 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
             self._load_step_model()
 
         self._inner_step()
-        self.after(self.animation_speed, self._animate)
+        self._animation_timer = self.after(self.animation_speed, self._animate)
 
     def _inner_step(self):
         """Один кадр внутренней анимации: трассировка лучей для одной частоты."""
@@ -733,8 +766,9 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         prev_data = None
         prev_side = None
 
+        trace_ray = self._get_ray_tracer()
         for angle in self.angles:
-            data = self.ray_model.trace_ray(self.Ne_2D, freq, angle)
+            data = trace_ray(self.Ne_2D, freq, angle)
             xs, zs, total_dist, travel_time, is_stuck = data
             side = self._ray_side(xs, zs, is_stuck)
 
@@ -787,7 +821,8 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
 
         interval = angle_b - angle_a
         mid_angles = [angle_a + interval * k / 4 for k in (1, 2, 3)]
-        mid_data = [self.ray_model.trace_ray(self.Ne_2D, freq, a) for a in mid_angles]
+        trace_ray = self._get_ray_tracer()
+        mid_data = [trace_ray(self.Ne_2D, freq, a) for a in mid_angles]
 
         display_rays = []
         for xs, zs, dist, travel_time, stuck in mid_data:
@@ -893,6 +928,7 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
 
     def _reset(self):
         self.is_running = False
+        self._cancel_animation_timer()
         self.play_btn.config(text="▶ Старт")
         self.outer_step = 0
         self.outer_progress_var.set(0)

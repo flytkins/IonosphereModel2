@@ -17,10 +17,13 @@ from gui_utils import (
     ARTICLE_CONTOUR_FONTSIZE,
     ARTICLE_LABEL_FONTSIZE,
     ARTICLE_TITLE_FONTSIZE,
+    LEGACY_TRACING,
+    TRACING_METHODS,
     apply_article_axis_style,
     apply_article_colorbar_style,
     compute_levels,
     fixed_contour_levels,
+    select_ray_tracer,
 )
 from gui_dialogs import BlendDialog, InhomogeneityDialog, GridDialog
 from gui_windows import IonogramAnimationWindow, BlendAnimationWindow
@@ -120,6 +123,15 @@ class IonosphereApp:
             var = tk.StringVar(value=str(default))
             ttk.Entry(rt_frame, textvariable=var, width=10).grid(row=i, column=1, pady=2)
             self.rt_entries[param] = var
+
+        ttk.Label(rt_frame, text="Алгоритм").grid(row=4, column=0, sticky=tk.W, pady=2)
+        self.tracing_method_var = tk.StringVar(value=LEGACY_TRACING)
+        tracing_selector = ttk.Combobox(
+            rt_frame, textvariable=self.tracing_method_var, values=TRACING_METHODS,
+            state="readonly", width=24,
+        )
+        tracing_selector.grid(row=5, column=0, columnspan=2, sticky=tk.EW)
+        tracing_selector.bind("<<ComboboxSelected>>", self._on_tracing_method_change)
 
         # Дополнительно
         settings_frame = ttk.LabelFrame(control, text="Дополнительно", padding="10")
@@ -326,6 +338,9 @@ class IonosphereApp:
 
         return composer.compose(), composer
 
+    def _on_tracing_method_change(self, _event=None):
+        self.update_plot()
+
     def update_plot(self):
         """Обновить визуализацию."""
         try:
@@ -369,9 +384,10 @@ class IonosphereApp:
 
             angles = np.linspace(angle_min, angle_max, count)
             colors = plt.cm.cool(np.linspace(0, 1, len(angles)))
+            trace_ray = select_ray_tracer(self.tracing_method_var.get(), self.ray_model, x, z)
 
             for angle, color in zip(angles, colors):
-                xs, zs, dist, travel_time, stuck = self.ray_model.trace_ray(Ne_2D, freq, angle)
+                xs, zs, _, _, _ = trace_ray(Ne_2D, freq, angle)
                 ax.plot(xs, zs, color=color, linewidth=1.5, label=f"{angle:.0f}°")
         except Exception as e:
             print(f"Ray tracing error: {e}")
@@ -457,7 +473,8 @@ class IonosphereApp:
             left_start, left_end,
             right_start, right_end,
             frequencies, angles,
-            self.ray_model
+            self.ray_model,
+            tracing_method=self.tracing_method_var.get(),
         )
 
     def _open_iri(self):
@@ -491,5 +508,6 @@ class IonosphereApp:
             Ne_2D, z, x,
             frequencies, angles,
             self.ray_model,
-            self.blend_settings
+            self.blend_settings,
+            tracing_method=self.tracing_method_var.get(),
         )

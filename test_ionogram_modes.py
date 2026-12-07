@@ -11,6 +11,7 @@ import numpy as np
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
+from gui_utils import LEGACY_TRACING, HAMILTONIAN_TRACING
 from gui_windows import IonogramHeightMixin
 from ray_tracing_model import RayTracingModel
 
@@ -20,6 +21,8 @@ class IonogramModeTests(unittest.TestCase):
         self.view = IonogramHeightMixin()
         self.view.ionogram_data = []
         self.view.height_method_var = Mock()
+        self.view.tracing_method_var = Mock()
+        self.view.tracing_method_var.get.return_value = LEGACY_TRACING
 
     def test_point_uses_accumulated_time_and_distance(self):
         self.view._record_ionogram_point(5.0, 200.0, 0.002)
@@ -62,6 +65,26 @@ class IonogramModeTests(unittest.TestCase):
             effective_n = max(n, 0.001)
             self.assertGreater(length, 0)
             self.assertAlmostEqual(elapsed, length/(299792.458*effective_n), places=8)
+
+    def test_tracing_selector_keeps_the_previous_algorithm_available(self):
+        self.view.ray_model = RayTracingModel(None)
+        self.view.x = np.arange(-60.0, 71.0, 10.0)
+        self.view.z = np.arange(0.0, 701.0, 10.0)
+        self.assertEqual(self.view._get_ray_tracer(), self.view.ray_model.trace_ray)
+
+        self.view.tracing_method_var.get.return_value = HAMILTONIAN_TRACING
+        profile = 1e12 * np.maximum(0, 1 - ((self.view.z - 400) / 100)**2)
+        density = np.broadcast_to(profile[:, None], (len(self.view.z), len(self.view.x)))
+        for angle in (90, 87):
+            with self.subTest(angle=angle):
+                xs, zs, distance, elapsed, stuck = self.view._get_ray_tracer()(
+                    density, 1e6, angle,
+                )
+                self.assertFalse(stuck)
+                self.assertAlmostEqual(zs[-1], 0.0)
+                self.assertLess(abs(xs[-1]), 60.0)
+                self.assertAlmostEqual(distance / 2, 301.0, delta=1.0)
+                self.assertAlmostEqual(299792.458 * elapsed / 2, 301.4, delta=0.5)
 
 
 if __name__ == '__main__':
