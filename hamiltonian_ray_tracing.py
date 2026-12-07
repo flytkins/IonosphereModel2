@@ -5,6 +5,7 @@ from math import cos, hypot, radians, sin, sqrt
 
 import numpy as np
 from scipy.integrate import solve_ivp
+from scipy.interpolate import PchipInterpolator
 
 
 LIGHT_SPEED_KM_S = 299792.458
@@ -41,20 +42,22 @@ def trace_ray(Ne_2D, frequency, launch_angle_deg, launch_coord=(0, 0), step=10.0
         return np.array([x0]), np.array([z0]), 0.0, 0.0, True
 
     plasma_factor = 81.0 / frequency**2
+    # Непрерывная производная по x нужна лучам, идущим вдоль границы ячеек.
+    # PCHIP сохраняет значения и локальные экстремумы плотности в узлах.
+    horizontal_coefficients = PchipInterpolator(x_grid, Ne_2D, axis=1).c
 
     def density_and_gradient(x, z):
         # У нижней границы используем постоянное по z продолжение первого ряда.
         i = min(max(bisect_right(z_grid, z) - 1, 0), len(z_spacing) - 1)
         j = min(max(bisect_right(x_grid, x) - 1, 0), len(x_spacing) - 1)
-        dx, dz = x_spacing[j], z_spacing[i]
-        fx = (x - x_grid[j]) / dx
+        dz = z_spacing[i]
+        offset = x - x_grid[j]
         fz = (max(z, zmin) - z_grid[i]) / dz
-        n00, n01 = Ne_2D[i, j:j + 2]
-        n10, n11 = Ne_2D[i + 1, j:j + 2]
-        lower = n00 + fx * (n01 - n00)
-        upper = n10 + fx * (n11 - n10)
+        a, b, c, d = horizontal_coefficients[:, j, i:i + 2]
+        lower, upper = ((a * offset + b) * offset + c) * offset + d
+        slope_lower, slope_upper = (3 * a * offset + 2 * b) * offset + c
         density = lower + fz * (upper - lower)
-        dndx = ((1 - fz) * (n01 - n00) + fz * (n11 - n10)) / dx
+        dndx = slope_lower + fz * (slope_upper - slope_lower)
         dndz = (upper - lower) / dz if z >= zmin else 0.0
         return density, dndx, dndz
 
@@ -81,9 +84,10 @@ def trace_ray(Ne_2D, frequency, launch_angle_deg, launch_coord=(0, 0), step=10.0
         event.terminal = True
         event.direction = -1
 
+    initial_px = 0.0 if launch_angle_deg == 90 else initial_n * cos(angle)
     solution = solve_ivp(
         derivatives, (0.0, MAX_GROUP_PATH_KM),
-        (x0, z0, initial_n * cos(angle), initial_n * sin(angle), 0.0),
+        (x0, z0, initial_px, initial_n * sin(angle), 0.0),
         events=(ground, grid_edge),
         max_step=min(step, x_spacing.min(), z_spacing.min()),
         rtol=1e-8, atol=1e-9,

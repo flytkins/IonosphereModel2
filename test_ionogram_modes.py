@@ -3,16 +3,18 @@
 import contextlib
 import io
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import matplotlib
 import numpy as np
 
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from scipy.integrate import solve_ivp
 
 from gui_utils import LEGACY_TRACING, HAMILTONIAN_TRACING
 from gui_windows import IonogramHeightMixin
+from hamiltonian_ray_tracing import trace_ray as trace_ray_hamiltonian
 from ray_tracing_model import RayTracingModel
 
 
@@ -85,6 +87,29 @@ class IonogramModeTests(unittest.TestCase):
                 self.assertLess(abs(xs[-1]), 60.0)
                 self.assertAlmostEqual(distance / 2, 301.0, delta=1.0)
                 self.assertAlmostEqual(299792.458 * elapsed / 2, 301.4, delta=0.5)
+
+    def test_vertical_ray_completes_at_center_of_density_trough(self):
+        x = np.arange(-500.0, 501.0, 10.0)
+        z = np.arange(0.0, 1001.0, 10.0)
+        profile = 1e12 * np.maximum(0, 1 - ((z - 400) / 100)**2)
+        density = profile[:, None] * (1 - 0.665 * np.exp(-(x / 90)**2))
+
+        def bounded_solver(derivatives, *args, **kwargs):
+            evaluations = 0
+
+            def checked_derivatives(u, state):
+                nonlocal evaluations
+                evaluations += 1
+                self.assertLess(evaluations, 5000, "Решатель застрял на оси провала плотности")
+                return derivatives(u, state)
+
+            return solve_ivp(checked_derivatives, *args, **kwargs)
+
+        with patch("hamiltonian_ray_tracing.solve_ivp", side_effect=bounded_solver):
+            xs, zs, _, _, stuck = trace_ray_hamiltonian(density, 5.2e6, 90, x_grid=x, z_grid=z)
+        self.assertFalse(stuck)
+        self.assertAlmostEqual(zs[-1], 0.0)
+        np.testing.assert_allclose(xs, 0.0, atol=1e-8)
 
 
 if __name__ == '__main__':
