@@ -43,13 +43,20 @@ class IonogramModeTests(unittest.TestCase):
                 try:
                     self.view._plot_ionogram(ax)
                     self.assertEqual(len(ax.collections), len(expected))
-                    for series, height in zip(ax.collections, expected):
+                    series_list = list(ax.collections)
+                    default_points = ax.scatter([], [])
+                    for series, height in zip(series_list, expected):
                         np.testing.assert_allclose(series.get_offsets(), [[5.0, height]])
-                    self.assertEqual(len(ax.get_legend().get_texts()), len(expected))
+                        np.testing.assert_allclose(series.get_sizes(), default_points.get_sizes())
+                        np.testing.assert_allclose(
+                            series.get_paths()[0].vertices,
+                            default_points.get_paths()[0].vertices,
+                        )
+                    self.assertIsNone(ax.get_legend())
                     if len(expected) == 2:
                         self.assertFalse(np.array_equal(
-                            ax.collections[0].get_edgecolors(),
-                            ax.collections[1].get_edgecolors(),
+                            series_list[0].get_facecolors(),
+                            series_list[1].get_facecolors(),
                         ))
                 finally:
                     plt.close(fig)

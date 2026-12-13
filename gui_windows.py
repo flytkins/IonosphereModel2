@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.ticker import MultipleLocator, StrMethodFormatter
 import numpy as np
 from PIL import Image, ImageTk
 
@@ -14,7 +15,6 @@ from gui_utils import (
     ARTICLE_CONTOUR_FONTSIZE,
     ARTICLE_LABEL_FONTSIZE,
     ARTICLE_TITLE_FONTSIZE,
-    HAMILTONIAN_TRACING,
     LEGACY_TRACING,
     TRACING_METHODS,
     apply_article_axis_style,
@@ -56,6 +56,50 @@ class IonogramHeightMixin:
     def _on_height_method_change(self, _event=None):
         self._reset()
 
+    def _create_ionogram_axis_start_entries(self, parent):
+        self.ionogram_min_frequency_mhz = 0.0
+        self.ionogram_min_height_km = 0.0
+        self.ionogram_min_frequency_var = tk.StringVar(value="0")
+        self.ionogram_min_height_var = tk.StringVar(value="0")
+        for unit, variable in (("МГц", self.ionogram_min_frequency_var),
+                               ("км", self.ionogram_min_height_var)):
+            ttk.Label(parent, text=f"Начало оси, {unit}:").pack(side=tk.LEFT, padx=(10, 5))
+            entry = ttk.Entry(parent, textvariable=variable, width=8)
+            entry.pack(side=tk.LEFT)
+            entry.bind("<Return>", self._on_plot_params_change)
+
+    def _apply_ionogram_axis_starts(self, max_frequency_mhz, plot_height):
+        minimums = []
+        for variable, previous, maximum, unit in (
+            (self.ionogram_min_frequency_var, self.ionogram_min_frequency_mhz, max_frequency_mhz, "МГц"),
+            (self.ionogram_min_height_var, self.ionogram_min_height_km, plot_height, "км"),
+        ):
+            try:
+                minimum = float(variable.get().replace(',', '.'))
+            except ValueError:
+                minimum = float('nan')
+            if not 0 <= minimum < maximum:
+                messagebox.showerror(
+                    "Ошибка", f"Начало оси должно быть от 0 до {maximum:g} {unit} (не включая верхнюю границу)."
+                )
+                variable.set(f"{previous:g}")
+                return False
+            minimums.append(minimum)
+        self.ionogram_min_frequency_mhz, self.ionogram_min_height_km = minimums
+        return True
+
+    def _set_ionogram_axes(self, ax, max_frequency_mhz, plot_height):
+        ax.set_xlim(self.ionogram_min_frequency_mhz, max_frequency_mhz)
+        ax.set_ylim(self.ionogram_min_height_km, plot_height)
+        ax.xaxis.set_major_locator(MultipleLocator(1))
+        ax.xaxis.set_major_formatter(StrMethodFormatter('{x:.0f}'))
+        ax.xaxis.set_minor_locator(MultipleLocator(0.5))
+        ax.yaxis.set_major_locator(MultipleLocator(200))
+        ax.yaxis.set_major_formatter(StrMethodFormatter('{x:.0f}'))
+        ax.yaxis.set_minor_locator(MultipleLocator(50))
+        ax.tick_params(which='minor', length=0)
+        ax.grid(True, which='both', alpha=0.3)
+
     def _get_ray_tracer(self):
         return select_ray_tracer(self.tracing_method_var.get(), self.ray_model, self.x, self.z)
 
@@ -75,22 +119,15 @@ class IonogramHeightMixin:
         if not self.ionogram_data:
             return
         points = np.asarray(self.ionogram_data)
-        hamiltonian = self.tracing_method_var.get() == HAMILTONIAN_TRACING
         if mode in ("По времени (ct/2)", "Сравнение"):
-            ax.scatter(points[:, 0], points[:, 1], s=32, alpha=0.8,
-                       facecolors='none', edgecolors='blue', linewidths=0.9,
-                       label='ct/2 — гамильтонова трассировка' if hamiltonian
-                       else 'ct/2 — время в цикле')
+            ax.scatter(points[:, 0], points[:, 1], color='blue')
         if mode in ("По длине пути (L/2)", "Сравнение"):
-            ax.scatter(points[:, 0], points[:, 2], s=24, alpha=0.8,
-                       c='darkorange', marker='x', linewidths=0.9,
-                       label='L/2 — половина длины пути')
-        ax.legend(loc='best')
+            ax.scatter(points[:, 0], points[:, 2], color='darkorange')
 
     def _height_axis_label(self):
         mode = self.height_method_var.get()
         if mode == "По времени (ct/2)":
-            return 'Действующая высота ct/2, км'
+            return 'Виртуальная высота, км'
         if mode == "По длине пути (L/2)":
             return 'Половина длины пути L/2, км'
         return 'ct/2 и L/2, км'
@@ -133,7 +170,8 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         # Сохранение кадров
         self.save_var = tk.BooleanVar(value=False)
         self.save_dir_var = tk.StringVar(value="")
-        self.plot_height_var = tk.StringVar(value=f"{self.z.max():.0f}")
+        self.plot_height = float(f"{self.z.max():.0f}")
+        self.plot_height_var = tk.StringVar(value=f"{self.plot_height:g}")
         self.max_frequency_var = tk.StringVar(value=f"{self.max_frequency_mhz:g}")
         self.height_method_var = tk.StringVar(value=height_method)
         self.tracing_method_var = tk.StringVar(value=tracing_method)
@@ -166,20 +204,6 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
 
         ttk.Separator(control_frame, orient='vertical').pack(side=tk.LEFT, fill=tk.Y, padx=10)
 
-        ttk.Label(control_frame, text="Высота, км:").pack(side=tk.LEFT, padx=5)
-        height_entry = ttk.Entry(control_frame, textvariable=self.plot_height_var, width=8)
-        height_entry.pack(side=tk.LEFT)
-        height_entry.bind("<Return>", self._on_plot_params_change)
-
-        ttk.Label(control_frame, text="Макс. частота, МГц:").pack(side=tk.LEFT, padx=(10, 5))
-        frequency_entry = ttk.Entry(control_frame, textvariable=self.max_frequency_var, width=8)
-        frequency_entry.pack(side=tk.LEFT)
-        frequency_entry.bind("<Return>", self._on_plot_params_change)
-
-        ttk.Button(control_frame, text="Обновить", command=self._on_plot_params_change, width=9).pack(side=tk.LEFT, padx=5)
-
-        ttk.Separator(control_frame, orient='vertical').pack(side=tk.LEFT, fill=tk.Y, padx=10)
-
         self.status_label = ttk.Label(control_frame, text="Готов")
         self.status_label.pack(side=tk.LEFT, padx=10)
 
@@ -199,6 +223,21 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         self.save_status_label = ttk.Label(save_frame, text="", foreground="gray")
         self.save_status_label.pack(side=tk.LEFT, padx=10)
 
+        axes_frame = ttk.Frame(self, padding=(5, 0, 5, 3))
+        axes_frame.pack(side=tk.TOP, fill=tk.X)
+        self._create_ionogram_axis_start_entries(axes_frame)
+
+        ttk.Label(axes_frame, text="Макс. высота, км:").pack(side=tk.LEFT, padx=(10, 5))
+        height_entry = ttk.Entry(axes_frame, textvariable=self.plot_height_var, width=8)
+        height_entry.pack(side=tk.LEFT)
+        height_entry.bind("<Return>", self._on_plot_params_change)
+
+        ttk.Label(axes_frame, text="Макс. частота, МГц:").pack(side=tk.LEFT, padx=(10, 5))
+        frequency_entry = ttk.Entry(axes_frame, textvariable=self.max_frequency_var, width=8)
+        frequency_entry.pack(side=tk.LEFT)
+        frequency_entry.bind("<Return>", self._on_plot_params_change)
+
+        ttk.Button(axes_frame, text="Обновить", command=self._on_plot_params_change, width=9).pack(side=tk.LEFT, padx=5)
         self._create_height_selector(self)
 
         # --- Область графика ---
@@ -244,12 +283,12 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
     def _get_plot_height(self) -> float:
         """Общий верхний предел по высоте для модели и ионограммы."""
         try:
-            height = float(self.plot_height_var.get())
+            height = float(self.plot_height_var.get().replace(',', '.'))
         except ValueError as exc:
             raise ValueError("Высота графиков должна быть числом") from exc
 
-        if height <= 0:
-            raise ValueError("Высота графиков должна быть больше 0")
+        if not np.isfinite(height) or height <= 0:
+            raise ValueError("Высота графиков должна быть конечным числом больше 0")
 
         return height
 
@@ -260,14 +299,21 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         except ValueError as exc:
             raise ValueError("Максимальная частота должна быть числом") from exc
 
-        if max_frequency < self.frequency_start_mhz:
+        if not np.isfinite(max_frequency) or max_frequency < self.frequency_start_mhz:
             raise ValueError(
                 f"Максимальная частота должна быть не меньше {self.frequency_start_mhz:g} МГц"
             )
 
         return max_frequency
 
-    def _apply_max_frequency(self) -> bool:
+    def _apply_plot_params(self) -> bool:
+        try:
+            plot_height = self._get_plot_height()
+        except ValueError as e:
+            messagebox.showerror("Ошибка", str(e))
+            self.plot_height_var.set(f"{self.plot_height:g}")
+            return False
+
         try:
             max_frequency = self._get_max_frequency()
         except ValueError as e:
@@ -275,6 +321,10 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
             self.max_frequency_var.set(f"{self.max_frequency_mhz:g}")
             return False
 
+        if not self._apply_ionogram_axis_starts(max_frequency, plot_height):
+            return False
+
+        self.plot_height = plot_height
         self.max_frequency_mhz = max_frequency
         self.frequencies = self._build_frequencies(max_frequency)
         self.ionogram_data = [
@@ -291,7 +341,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
             self._cancel_animation_timer()
             self.play_btn.config(text="▶ Старт")
         else:
-            if not self._apply_max_frequency():
+            if not self._apply_plot_params():
                 return
             self.is_running = True
             self.play_btn.config(text="⏸ Пауза")
@@ -313,7 +363,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         self._animation_timer = self.after(self.animation_speed, self._animate)
 
     def _step_once(self):
-        if not self._apply_max_frequency():
+        if not self._apply_plot_params():
             return
         self._step()
 
@@ -421,13 +471,6 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         return display_rays
 
     def _update_display(self, current_rays=None, current_freq=None, save_to=None):
-        try:
-            plot_height = self._get_plot_height()
-        except ValueError as e:
-            messagebox.showerror("Ошибка", str(e))
-            self.plot_height_var.set(f"{self.z.max():.0f}")
-            plot_height = self._get_plot_height()
-
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
 
         levels = fixed_contour_levels(step=20e10)
@@ -465,7 +508,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
                                     color='cyan', alpha=0.2, linewidth=1, edgecolor='cyan'))
 
         ax1.set_xlim(self.x.min(), self.x.max())
-        ax1.set_ylim(0, plot_height)
+        ax1.set_ylim(0, self.plot_height)
         ax1.set_xlabel("Расстояние, км", fontsize=ARTICLE_LABEL_FONTSIZE)
         ax1.set_ylabel("Высота, км", fontsize=ARTICLE_LABEL_FONTSIZE)
 
@@ -491,10 +534,8 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
 
         ax2.set_xlabel('Частота, МГц', fontsize=ARTICLE_LABEL_FONTSIZE)
         ax2.set_ylabel(self._height_axis_label(), fontsize=ARTICLE_LABEL_FONTSIZE)
-        ax2.set_title(f'Ионограмма ({len(self.ionogram_data)} точек)', fontsize=ARTICLE_TITLE_FONTSIZE)
-        ax2.set_xlim(0, self.max_frequency_mhz)
-        ax2.set_ylim(0, plot_height)
-        ax2.grid(True, alpha=0.3)
+        ax2.set_title('Ионограмма', fontsize=ARTICLE_TITLE_FONTSIZE)
+        self._set_ionogram_axes(ax2, self.max_frequency_mhz, self.plot_height)
         apply_article_axis_style(ax1, ax2)
 
         plt.tight_layout()
@@ -529,7 +570,7 @@ class IonogramAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         self._on_plot_params_change(_event)
 
     def _on_plot_params_change(self, _event=None):
-        if not self._apply_max_frequency():
+        if not self._apply_plot_params():
             return
         self._update_display()
 
@@ -547,6 +588,8 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
     """
 
     NUM_STEPS = 10
+    IONOGRAM_MAX_FREQUENCY_MHZ = 15.0
+    IONOGRAM_MAX_HEIGHT_KM = 800.0
 
     def __init__(self, parent, app, left_start, left_end, right_start, right_end,
                  frequencies, angles, ray_model, height_method="По времени (ct/2)",
@@ -642,6 +685,10 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         self.save_status_label = ttk.Label(save_frame, text="", foreground="gray")
         self.save_status_label.pack(side=tk.LEFT, padx=10)
 
+        axes_frame = ttk.Frame(self, padding=(5, 0, 5, 3))
+        axes_frame.pack(side=tk.TOP, fill=tk.X)
+        self._create_ionogram_axis_start_entries(axes_frame)
+        ttk.Button(axes_frame, text="Обновить", command=self._on_plot_params_change, width=9).pack(side=tk.LEFT, padx=5)
         self._create_height_selector(self)
 
         # --- Область графика ---
@@ -906,10 +953,8 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
 
         ax2.set_xlabel('Частота, МГц', fontsize=ARTICLE_LABEL_FONTSIZE)
         ax2.set_ylabel(self._height_axis_label(), fontsize=ARTICLE_LABEL_FONTSIZE)
-        ax2.set_title(f'Ионограмма ({len(self.ionogram_data)} точек)', fontsize=ARTICLE_TITLE_FONTSIZE)
-        ax2.set_xlim(0, 15)
-        ax2.set_ylim(0, 800)
-        ax2.grid(True, alpha=0.3)
+        ax2.set_title('Ионограмма', fontsize=ARTICLE_TITLE_FONTSIZE)
+        self._set_ionogram_axes(ax2, self.IONOGRAM_MAX_FREQUENCY_MHZ, self.IONOGRAM_MAX_HEIGHT_KM)
         apply_article_axis_style(ax1, ax2)
 
         plt.tight_layout()
@@ -934,6 +979,10 @@ class BlendAnimationWindow(IonogramHeightMixin, tk.Toplevel):
         self.outer_progress_var.set(0)
         self.save_status_label.config(text="")
         self._load_step_model()
+
+    def _on_plot_params_change(self, _event=None):
+        if self._apply_ionogram_axis_starts(self.IONOGRAM_MAX_FREQUENCY_MHZ, self.IONOGRAM_MAX_HEIGHT_KM):
+            self._update_display()
 
     def _on_speed_change(self, _event=None):
         self.animation_speed = int(self.speed_var.get())
